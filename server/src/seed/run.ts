@@ -5,8 +5,8 @@ import { env } from '../config/env.js';
 import { AuditLog, Media, Migration, Module, SubTask, User, Version, type UserDoc } from '../models/index.js';
 import { moduleSearchText, moduleToSnapshot, subTaskSearchText, subTaskToSnapshot, type ModuleSnapshot, type SubTaskSnapshot } from '../services/content.js';
 import { saveVersion } from '../services/versioning.js';
-import { configurationModules, reschedulingModule, teamReportsModule, userManagementModule } from './configuration.js';
-import { OLD_RESCHEDULE_NOTES, RESCHEDULE_NOTES } from './rescheduling-notes.js';
+import { configurationModules, partialClosureModule, reschedulingModule, teamReportsModule, userManagementModule } from './configuration.js';
+import { RESCHEDULE_NOTES, RESCHEDULE_NOTES_V1, RESCHEDULE_NOTES_V2 } from './rescheduling-notes.js';
 import { modules as lifecycleModules, type SeedModule, type Shot } from './content.js';
 import { impactAnalysisModule } from './impact-analysis.js';
 import { OLD_SIGNED_IN, planInventoryModule } from './plan-inventory.js';
@@ -275,7 +275,7 @@ const MIGRATIONS: { name: string; run: (admin: UserDoc) => Promise<void> }[] = [
     name: '2026-11-crq-rescheduling',
     run: async (admin) => {
       if (!(await Module.exists({ slug: reschedulingModule.slug }))) await seedModules([reschedulingModule], admin);
-      for (const [slug, note] of Object.entries(RESCHEDULE_NOTES)) {
+      for (const [slug, note] of Object.entries(RESCHEDULE_NOTES_V1)) {
         const doc = await Module.findOne({ slug });
         if (!doc || doc.guidelines.some((g) => g.text === note.guideline[1])) continue;
         doc.guidelines.push({ type: note.guideline[0], text: note.guideline[1] });
@@ -326,12 +326,12 @@ const MIGRATIONS: { name: string; run: (admin: UserDoc) => Promise<void> }[] = [
       if (await Module.exists({ slug: reschedulingModule.slug })) {
         await seedModules([reschedulingModule], admin, { replaceExisting: true, changeNote: 'Updated to the finalized rescheduling scenarios' });
       }
-      const slugs = new Set([...Object.keys(OLD_RESCHEDULE_NOTES), ...Object.keys(RESCHEDULE_NOTES)]);
+      const slugs = new Set([...Object.keys(RESCHEDULE_NOTES_V1), ...Object.keys(RESCHEDULE_NOTES_V2)]);
       for (const slug of slugs) {
         const doc = await Module.findOne({ slug });
         if (!doc) continue;
-        const old = OLD_RESCHEDULE_NOTES[slug];
-        const note = RESCHEDULE_NOTES[slug];
+        const old = RESCHEDULE_NOTES_V1[slug];
+        const note = RESCHEDULE_NOTES_V2[slug];
         let changed = false;
         if (old) {
           // Remove only the exact text added by the earlier migration; admin edits are left alone.
@@ -342,6 +342,46 @@ const MIGRATIONS: { name: string; run: (admin: UserDoc) => Promise<void> }[] = [
             changed = true;
           }
         }
+        if (note && !doc.guidelines.some((x) => x.text === note.guideline[1])) {
+          doc.guidelines.push({ type: note.guideline[0], text: note.guideline[1] });
+          doc.faqs.push({ q: note.faq[0], a: note.faq[1] });
+          changed = true;
+        }
+        if (!changed) continue;
+        const snap = moduleToSnapshot(doc.toObject());
+        doc.set({ searchText: moduleSearchText(snap), updatedBy: admin._id });
+        await doc.save();
+        await saveVersion({ entityType: 'module', entityId: doc._id, snapshot: snap, user: { id: String(admin._id), name: admin.name, email: admin.email, role: 'admin' }, changeNote: 'Updated rescheduling note' });
+      }
+    },
+  },
+  {
+    // Rescheduling per the final CAB & Approvals document; partial completion gets its own topic.
+    name: '2026-11-rescheduling-v3-partial-closure',
+    run: async (admin) => {
+      if (await Module.exists({ slug: reschedulingModule.slug })) {
+        await seedModules([reschedulingModule], admin, { replaceExisting: true, changeNote: 'Updated to CRQ Rescheduling Scenarios & Logics' });
+      }
+      if (!(await Module.exists({ slug: partialClosureModule.slug }))) {
+        await seedModules([partialClosureModule], admin);
+        const config = await Module.find({ section: 'configuration' }).sort({ order: 1 }).select('slug').lean();
+        const order = config.map((c) => c.slug).filter((x) => x !== partialClosureModule.slug);
+        const at = order.indexOf(reschedulingModule.slug);
+        order.splice(at >= 0 ? at + 1 : order.length, 0, partialClosureModule.slug);
+        await Module.bulkWrite(order.map((slug, i) => ({ updateOne: { filter: { slug }, update: { $set: { order: i + 1 } } } })));
+      }
+      // Replace earlier rescheduling notes on the stage pages (only where the text is unedited).
+      const previous = [RESCHEDULE_NOTES_V1, RESCHEDULE_NOTES_V2];
+      const slugs = new Set([...previous.flatMap((p) => Object.keys(p)), ...Object.keys(RESCHEDULE_NOTES)]);
+      for (const slug of slugs) {
+        const doc = await Module.findOne({ slug });
+        if (!doc) continue;
+        const oldNotes = previous.map((p) => p[slug]).filter(Boolean);
+        const g = doc.guidelines.filter((x) => !oldNotes.some((o) => o.guideline[1] === x.text));
+        const f = doc.faqs.filter((x) => !oldNotes.some((o) => o.faq[0] === x.q && o.faq[1] === x.a));
+        let changed = g.length !== doc.guidelines.length || f.length !== doc.faqs.length;
+        if (changed) doc.set({ guidelines: g, faqs: f });
+        const note = RESCHEDULE_NOTES[slug];
         if (note && !doc.guidelines.some((x) => x.text === note.guideline[1])) {
           doc.guidelines.push({ type: note.guideline[0], text: note.guideline[1] });
           doc.faqs.push({ q: note.faq[0], a: note.faq[1] });

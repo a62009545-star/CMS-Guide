@@ -4,7 +4,7 @@
  */
 type Note = { guideline: ['must' | 'should' | 'note', string]; faq: [string, string] };
 
-const NO_RESCHEDULE: Note = {
+const NO_RESCHEDULE_V2: Note = {
   guideline: [
     'must',
     'Rescheduling is not allowed for the team working on this stage. To reject the CRQ, mark the stage Fail; the requestor team updates it and responds within the agreed SLA. See CRQ Rescheduling in the CMS lifecycle.',
@@ -15,11 +15,12 @@ const NO_RESCHEDULE: Note = {
   ],
 };
 
-export const RESCHEDULE_NOTES: Record<string, Note> = {
-  'plan-inventory-validation': NO_RESCHEDULE,
-  'impact-analysis': NO_RESCHEDULE,
-  'mop-creation': NO_RESCHEDULE,
-  'mop-validation': NO_RESCHEDULE,
+/** Second version ("finalized" draft, one reschedule per CRQ). Kept so migrations can remove it. */
+export const RESCHEDULE_NOTES_V2: Record<string, Note> = {
+  'plan-inventory-validation': NO_RESCHEDULE_V2,
+  'impact-analysis': NO_RESCHEDULE_V2,
+  'mop-creation': NO_RESCHEDULE_V2,
+  'mop-validation': NO_RESCHEDULE_V2,
   'impacted-party-approval': {
     guideline: [
       'must',
@@ -43,7 +44,7 @@ export const RESCHEDULE_NOTES: Record<string, Note> = {
 };
 
 /** Notes added by the first rescheduling migration (from the earlier deck), now replaced. */
-export const OLD_RESCHEDULE_NOTES: Record<string, Note> = {
+export const RESCHEDULE_NOTES_V1: Record<string, Note> = {
   'mop-creation': {
     guideline: [
       'note',
@@ -72,6 +73,57 @@ export const OLD_RESCHEDULE_NOTES: Record<string, Note> = {
     faq: [
       'Can an impacted party reschedule the CRQ?',
       'Yes, once per CRQ and only within their active action window. They can only postpone; preponing is blocked. The full rules are in CRQ Rescheduling, in the CMS lifecycle.',
+    ],
+  },
+};
+
+/* ───────── Current version: "CRQ Rescheduling Scenarios & Logics" (CHM – CAB & Approvals) ───────── */
+
+const NO_RESCHEDULE: Note = {
+  guideline: [
+    'must',
+    'Rescheduling is not allowed in this stage. To reject the CRQ, mark the stage Fail; the requestor team is notified and responds within the agreed SLA. See CRQ Rescheduling in the CMS lifecycle.',
+  ],
+  faq: [
+    'Can we reschedule the CRQ at this stage?',
+    'No. Rescheduling is not permitted during Plan & Inventory Validation or Impact Analysis. Mark the stage Fail to reject the CRQ; the requestor team provides the updates within the agreed SLA.',
+  ],
+};
+
+const NOC_RESCHEDULE: Note = {
+  guideline: [
+    'note',
+    'The NOC SE team can reschedule the CRQ in this stage. Before MOP creation: postpone only. After MOP creation: within 24 hours without re-validation; beyond 48 hours MOP creation and validation are re-triggered. Prepone needs more than 4 days between MOP creation and execution. See CRQ Rescheduling in the CMS lifecycle.',
+  ],
+  faq: [
+    'Can the CRQ be rescheduled in this stage?',
+    'Yes, by the NOC SE team, within the CRQ’s limit of two reschedules. Postponing within 24 hours after MOP creation keeps the MOP valid; beyond 48 hours re-triggers MOP creation and validation. Preponing needs more than 4 days between the MOP creation date and the execution date. The full rules are in CRQ Rescheduling, in the CMS lifecycle.',
+  ],
+};
+
+export const RESCHEDULE_NOTES: Record<string, Note> = {
+  'plan-inventory-validation': NO_RESCHEDULE,
+  'impact-analysis': NO_RESCHEDULE,
+  'mop-creation': NOC_RESCHEDULE,
+  'mop-validation': NOC_RESCHEDULE,
+  'impacted-party-approval': {
+    guideline: [
+      'must',
+      'Impacted parties have one rescheduling opportunity, only within their active approval action window, and can only postpone. Rescheduling after approval triggers re-approval. See CRQ Rescheduling in the CMS lifecycle.',
+    ],
+    faq: [
+      'Can an impacted party reschedule the CRQ?',
+      'Yes, once, within their active approval action window, and only to postpone. A CRQ can be rescheduled at most twice in total. The full rules are in CRQ Rescheduling, in the CMS lifecycle.',
+    ],
+  },
+  'network-execution': {
+    guideline: [
+      'note',
+      'If execution has started but no task is completed, engineers or TLs can postpone by up to 48 hours; beyond that needs Domain Head and Function Head approval and re-triggers MOP creation and validation. For a partially completed CRQ, see Partial Closure in the CMS lifecycle.',
+    ],
+    faq: [
+      'Can we reschedule after execution has started?',
+      'Yes. With no task completed, engineers or TLs can postpone by up to 48 hours; beyond that needs Domain Head and Function Head approval, then MOP creation and validation run again. If some tasks are completed, follow Partial Closure: pick a new window within 48 hours; completed tasks are kept.',
     ],
   },
 };

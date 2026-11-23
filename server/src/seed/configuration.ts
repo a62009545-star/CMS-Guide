@@ -453,144 +453,147 @@ ${facts([
 };
 
 /**
- * CRQ Rescheduling, written from the finalized "CRQ Rescheduling Scenarios" document (CHM: CAB &
- * Approvals). It supersedes the earlier deck: one reschedule per CRQ, no rescheduling by the stage
- * teams (they mark the stage Fail instead), and MOP Validation re-triggered after long delays.
+ * CRQ Rescheduling, written from the finalized "CRQ Rescheduling Scenarios & Logics" document
+ * (CHM – CAB & Approvals). Partial completion has its own topic: Partial Closure.
  */
 const rs = (name: string, alt: string) => shot('rescheduling', name, alt);
 
+const testTable = (rows: [string, string, string][]) =>
+  `<table><thead><tr><th>ID</th><th>Scenario</th><th>Expected result</th></tr></thead><tbody>${rows
+    .map(([id, sc, ex]) => `<tr><td>${id}</td><td>${sc}</td><td>${ex}</td></tr>`)
+    .join('')}</tbody></table>`;
+
 /** Test cases for every rescheduling rule, shown as a table on the topic page. */
 const RESCHEDULE_TEST_CASES: [string, string, string][] = [
-  ['TC‑01', 'A Plan & Inventory, Impact Analysis, MOP Creation or MOP Validation team tries to reschedule the CRQ.', 'Not allowed. The team rejects by marking the stage Fail; the requestor team updates the CRQ and responds within the agreed SLA.'],
-  ['TC‑02', 'An impacted party postpones the CRQ within its active action window.', 'Allowed. The availability calendar shows the execution engineer’s free dates; owner and reason must be entered.'],
-  ['TC‑03', 'An impacted party tries to prepone the CRQ.', 'Blocked. Approval parties can only postpone.'],
-  ['TC‑04', 'An impacted party tries to reschedule after its action window has closed.', 'Not allowed. Rescheduling is only possible within the active approval/rejection window.'],
-  ['TC‑05', 'The NOC SE team postpones the CRQ before the MOP is created.', 'Allowed directly.'],
-  ['TC‑06', 'The NOC SE team postpones the CRQ by up to 48 hours after MOP creation.', 'Allowed. MOP Validation is not re-triggered.'],
-  ['TC‑07', 'The NOC SE team postpones the CRQ by more than 48 hours after MOP creation.', 'Allowed. The MOP Validation stage is re-triggered.'],
-  ['TC‑08', 'The NOC SE team prepones; more than 4 days between MOP creation date and execution date.', 'Allowed.'],
-  ['TC‑09', 'The NOC SE team prepones inside the 4-day margin.', 'A confirmation pop-up says the execution is being scheduled before the defined 4-day timeline. The prepone goes ahead only after explicit confirmation.'],
-  ['TC‑10', 'The CRQ is rescheduled after the impacted parties have approved it.', 'Re-approval by the impacted parties is mandatory.'],
-  ['TC‑11', 'Someone tries to reschedule a CRQ that has already been rescheduled once.', 'Not allowed. Only one rescheduling attempt is allowed in the complete CRQ journey.'],
-  ['TC‑12', 'Any rescheduling attempt is saved without an owner or a reason.', 'Not allowed. Owner and reason are mandatory for every attempt.'],
-  ['TC‑13', 'Execution has started, no task is completed; an engineer or TL postpones by up to 48 hours.', 'Allowed.'],
-  ['TC‑14', 'Execution has started, no task is completed; postponement of more than 48 hours.', 'Needs approval from the Domain Head and the Function Head. After approval, MOP Validation is re-triggered.'],
-  ['TC‑15', 'Partially completed CRQ: a new activity window is selected within 48 hours.', 'Allowed. The scheduled activity date and time update to the newly selected slot.'],
-  ['TC‑16', 'Partially completed CRQ: a new activity window more than 48 hours away is selected.', 'Not allowed. The new window must be within 48 hours.'],
-  ['TC‑17', 'Partially completed CRQ is rescheduled, then the task status is updated.', 'Completed and pending task details stay visible while the task status is updated.'],
-  ['TC‑18', 'Partially completed CRQ is rescheduled without an owner or a reason.', 'Not allowed. Owner and reason are mandatory.'],
+  ['TC‑01', 'The Plan & Inventory Validation or Impact Analysis team tries to reschedule the CRQ.', 'Not allowed. The team rejects by marking the stage Fail; the requestor team is notified and responds within the agreed SLA.'],
+  ['TC‑02', 'An impacted party postpones the CRQ within its active approval action window.', 'Allowed. Owner and reason are captured; the calendar shows the execution engineer’s available slots.'],
+  ['TC‑03', 'An impacted party tries to prepone the CRQ.', 'Blocked. Impacted parties can only postpone.'],
+  ['TC‑04', 'An impacted party tries to reschedule after its approval action window has closed.', 'Not allowed.'],
+  ['TC‑05', 'An impacted party tries to reschedule a second time.', 'Not allowed. Impacted parties have one rescheduling opportunity.'],
+  ['TC‑06', 'The NOC SE team postpones the CRQ before MOP creation has started.', 'Allowed at any time.'],
+  ['TC‑07', 'The NOC SE team tries to prepone the CRQ before the MOP is created.', 'Not allowed. Only postponement is possible before MOP creation.'],
+  ['TC‑08', 'After MOP creation, the NOC SE team postpones within 24 hours of the scheduled execution date.', 'Allowed. MOP validation is not re-triggered.'],
+  ['TC‑09', 'After MOP creation, the NOC SE team postpones by more than 48 hours.', 'Allowed. MOP creation and MOP validation are re-triggered.'],
+  ['TC‑10', 'The NOC prepones; more than 4 days between the MOP creation date and the execution date.', 'Allowed.'],
+  ['TC‑11', 'The NOC prepones inside the 4-day margin.', 'An explicit confirmation pop-up says the activity is being scheduled within the 4-day margin. It goes ahead only after the user confirms.'],
+  ['TC‑12', 'The CRQ is rescheduled after the impacted parties have approved it.', 'Re-approval is triggered, based on the new activity date and time.'],
+  ['TC‑13', 'A third rescheduling attempt is made on the same CRQ.', 'Blocked. A CRQ can be rescheduled at most twice.'],
+  ['TC‑14', 'A rescheduling attempt is saved without an owner or a reason.', 'Blocked. Both are mandatory; the details are captured for audit and tracking.'],
+  ['TC‑15', 'The rescheduling calendar is opened.', 'It shows only slots where the execution engineer is available, without applying the day-margin criteria.'],
+  ['TC‑16', 'Execution started, no task completed; an engineer or TL postpones by up to 48 hours.', 'Allowed without additional approval.'],
+  ['TC‑17', 'Execution started, no task completed; postponement beyond 48 hours with Domain Head and Function Head approval.', 'Allowed. MOP creation and MOP validation are re-triggered.'],
+  ['TC‑18', 'Execution started, no task completed; postponement beyond 48 hours without that approval.', 'Blocked.'],
 ];
-const testCaseTable = `<table><thead><tr><th>ID</th><th>Scenario</th><th>Expected result</th></tr></thead><tbody>${RESCHEDULE_TEST_CASES.map(
-  ([id, sc, ex]) => `<tr><td>${id}</td><td>${sc}</td><td>${ex}</td></tr>`,
-).join('')}</tbody></table>`;
 
 export const reschedulingModule: SeedModule = {
   title: 'CRQ Rescheduling',
   slug: 'crq-rescheduling',
   section: 'configuration',
   icon: 'calendar-clock',
-  summary: 'Who can reschedule a CRQ, when, and how far: impacted parties during approval, the NOC SE team until execution, and delays during execution. One reschedule per CRQ.',
-  hero: null,
+  summary: 'Who can reschedule a CRQ, when and how far: impacted parties during approval, the NOC SE team before and during execution. Two reschedules at most per CRQ.',
+  hero: rs('ground-rules', 'Ground rules for rescheduling: availability calendar, owner and reason, re-approval trigger, and a maximum of two reschedules'),
   e2e: `
-<p>A CRQ can be <strong>postponed</strong> (moved later) or, in some cases, <strong>preponed</strong> (moved earlier). Who can do it depends on where the CRQ is in its journey.</p>
-<h3>Rules for every reschedule</h3>
+<p>A CRQ can be <strong>postponed</strong> (moved later) or <strong>preponed</strong> (moved earlier). Rescheduling is possible during <strong>MOP Creation</strong>, <strong>MOP Validation</strong>, <strong>Impacted Party Approval</strong>, before execution and during execution. Partial completion is covered in its own topic, <strong>Partial Closure</strong>.</p>
+${callout('warning', 'No rescheduling during <strong>Plan &amp; Inventory Validation</strong> or <strong>Impact Analysis</strong>. Those teams reject the CRQ by marking the stage <strong>Fail</strong>; the requestor team is notified, makes the updates and responds within the agreed SLA.')}
+<h3>Ground rules</h3>
 ${facts([
-  ['One attempt only', 'Only one rescheduling attempt is allowed in the complete CRQ journey.'],
-  ['Availability calendar', 'CHM checks the execution engineer’s availability and shows a calendar of available dates. The days-margin criteria are not applied to this calendar.'],
-  ['Owner and reason', 'Both are mandatory for every rescheduling attempt.'],
-  ['Re-approval', 'If the CRQ is rescheduled after impacted party approval, re-approval is mandatory.'],
+  ['Engineer availability calendar', 'CHM checks the execution engineer’s availability before allowing a reschedule, and the calendar shows only available slots. The day-margin criteria are not applied when showing or selecting slots.'],
+  ['Owner and reason', 'Mandatory for every rescheduling attempt. CHM records them for audit and tracking.'],
+  ['Re-approval', 'If impacted parties have already approved, rescheduling triggers re-approval, based on the new activity date and time.'],
+  ['Limit', 'At most <strong>two</strong> reschedules per CRQ: one for the impacted parties during their approval window, and one under the NOC rescheduling workflow.'],
 ])}
-<h3>Who can reschedule, and when</h3>
+<h3>Impacted parties</h3>
 ${facts([
-  ['Plan &amp; Inventory Validation, Impact Analysis, MOP Creation, MOP Validation', '<strong>The teams working on these stages cannot reschedule.</strong> To reject the CRQ they mark the stage <strong>Fail</strong>; the requestor team is informed, makes the updates and responds within the agreed SLA.'],
-  ['Impacted Party Approval', 'Impacted parties can reschedule, within their active approval/rejection window, and only to a later date.'],
-  ['Any other time until execution', 'Only the <strong>NOC SE team</strong> can reschedule.'],
-  ['During or after execution', 'Engineers and team leads, within the limits below.'],
+  ['When', 'Only within their active approval action window'],
+  ['Direction', 'Postpone only. Preponing is blocked.'],
+  ['Limit', 'One rescheduling opportunity, within the CRQ’s overall limit'],
 ])}
-<h3>NOC SE team: before execution</h3>
+<h3>NOC SE team (all other rescheduling)</h3>
 ${facts([
-  ['Postpone before MOP creation', 'Allowed directly.'],
-  ['Postpone after MOP creation', 'Up to 48 hours: allowed. More than 48 hours: the MOP Validation stage is re-triggered.'],
-  ['Prepone', 'Allowed only when there are more than 4 days between the MOP creation date and the execution date. Inside that 4-day margin, a confirmation pop-up says the execution is being scheduled before the defined 4-day timeline.'],
+  ['Before MOP creation', 'Postpone at any time. No prepone.'],
+  ['After MOP creation: within 24 hours', 'Postpone without re-triggering MOP validation.'],
+  ['After MOP creation: beyond 48 hours', 'MOP creation and MOP validation are re-triggered.'],
+  ['Prepone', 'Only by the NOC, and only when there are more than 4 days between the MOP creation date and the execution date. Inside the 4-day margin CHM shows an explicit confirmation pop-up that you must confirm.'],
 ])}
-<h3>During or after execution</h3>
+<h3>During execution (zero completion)</h3>
 ${facts([
-  ['Zero completion (started, no task completed)', 'Engineers or TLs can postpone by up to 48 hours. Longer needs approval from the Domain Head and Function Head, after which MOP Validation is re-triggered.'],
-  ['Partial completion (some tasks completed)', 'Select a new activity window within 48 hours. The scheduled date and time update to the new slot, and completed and pending tasks stay visible while you update the CRQ’s task status.'],
+  ['Delay within 48 hours', 'Engineers or TLs can postpone without additional approval.'],
+  ['Delay beyond 48 hours', 'Needs explicit approval from the Domain Head and Function Head. After approval, MOP creation and MOP validation are re-triggered.'],
 ])}
 <h3>Test cases</h3>
-<p>Use these to check that CHM behaves as the rules describe.</p>
-${testCaseTable}
+<p>Use these to check that CHM behaves as the rules describe. Partial completion test cases are under Partial Closure.</p>
+${testTable(RESCHEDULE_TEST_CASES)}
 `,
   flow: [
-    ['Who is asking?', 'Impacted party, NOC SE team or execution team'],
-    ['Check the stage', 'Approval, before execution, or during execution'],
-    ['Check the limits', 'Postpone or prepone, 48 hours, 4-day margin'],
-    ['Pick a date', 'Availability calendar'],
-    ['Owner and reason', 'Both mandatory'],
-    ['Re-approval', 'If impacted parties had approved'],
+    ['Who is rescheduling?', 'Impacted party, NOC SE team, engineer or TL'],
+    ['Check the stage', 'Not in Plan & Inventory or Impact Analysis'],
+    ['Check the limit', 'Two per CRQ, one for impacted parties'],
+    ['Check the timing', '24 h, 48 h and the 4-day margin'],
+    ['Pick a slot', 'Engineer availability calendar'],
+    ['Owner, reason, re-approval', 'Mandatory; re-approval if already approved'],
   ],
   guidelines: [
-    ['must', 'Only one rescheduling attempt is allowed in the complete CRQ journey.'],
-    ['must', 'Record the rescheduling owner and the reason for every rescheduling attempt.'],
-    ['must', 'Teams working on Plan & Inventory Validation, Impact Analysis, MOP Creation and MOP Validation cannot reschedule. They reject the CRQ by marking the stage Fail.'],
-    ['must', 'Impacted parties can only postpone, and only within their active approval/rejection window.'],
-    ['must', 'Outside the approval phase, only the NOC SE team can reschedule a CRQ before execution.'],
-    ['must', 'If the CRQ is rescheduled after impacted party approval, re-approval is mandatory.'],
-    ['must', 'For a partially completed CRQ, select the new activity window within 48 hours.'],
-    ['should', 'Avoid postponing by more than 48 hours after MOP creation where you can; it re-triggers MOP Validation.'],
-    ['note', 'Preponing inside the 4-day margin shows a confirmation pop-up. Prepone only when you are sure.'],
+    ['must', 'No rescheduling during Plan & Inventory Validation or Impact Analysis. Those teams mark the stage Fail; the requestor team responds within the agreed SLA.'],
+    ['must', 'A CRQ can be rescheduled at most twice: once by the impacted parties during their approval window, and once under the NOC rescheduling workflow.'],
+    ['must', 'Record the rescheduling owner and reason for every attempt.'],
+    ['must', 'If impacted parties have already approved, rescheduling triggers re-approval based on the new date and time.'],
+    ['must', 'Impacted parties can only postpone, and only within their active approval action window.'],
+    ['must', 'Only the NOC can prepone, and only when there are more than 4 days between the MOP creation date and the execution date.'],
+    ['must', 'During execution, a delay beyond 48 hours needs Domain Head and Function Head approval, and re-triggers MOP creation and validation.'],
+    ['should', 'After MOP creation, keep a postponement within 24 hours where possible, so MOP validation is not re-triggered.'],
+    ['note', 'Postponing by more than 48 hours after MOP creation re-triggers MOP creation and MOP validation.'],
+    ['note', 'The calendar shows only slots where the execution engineer is free; the day-margin criteria are not applied to it.'],
   ],
   faqs: [
-    ['Can the team working on MOP Creation or MOP Validation reschedule the CRQ?', 'No. Rescheduling is not allowed for the teams working on Plan & Inventory Validation, Impact Analysis, MOP Creation and MOP Validation. They mark the stage Fail to reject the CRQ, and the requestor team updates it within the agreed SLA.'],
-    ['How many times can a CRQ be rescheduled?', 'Once. Only one rescheduling attempt is allowed in the complete CRQ journey.'],
-    ['Who can reschedule a CRQ?', 'Impacted parties, during approval and within their action window. Otherwise, until execution, only the NOC SE team. During execution, engineers and TLs within the 48-hour limits.'],
-    ['Can an impacted party bring the activity forward?', 'No. Approval parties can only postpone.'],
-    ['When does MOP Validation run again?', 'When the CRQ is postponed by more than 48 hours after MOP creation, and when a zero-completion CRQ is extended beyond 48 hours with Domain Head and Function Head approval.'],
-    ['Why do I see a confirmation pop-up when I prepone?', 'The new date is inside the 4-day margin between MOP creation and execution. Preponing is allowed beyond that margin; inside it, CHM asks you to confirm that the execution is being scheduled early.'],
-    ['Can a partially completed CRQ be rescheduled?', 'Yes. Select a new activity window within 48 hours. The scheduled date and time move to the new slot, and completed and pending tasks stay visible.'],
+    ['In which stages can a CRQ be rescheduled?', 'MOP Creation, MOP Validation, Impacted Party Approval, before execution and during execution. Not in Plan & Inventory Validation or Impact Analysis.'],
+    ['How many times can a CRQ be rescheduled?', 'Twice at most: once by the impacted parties during their approval window, and once under the NOC rescheduling workflow.'],
+    ['Who can reschedule?', 'Impacted parties, within their approval action window. Otherwise the NOC SE team. During execution with no task completed, engineers or TLs can postpone by up to 48 hours.'],
+    ['Can an impacted party bring the activity forward?', 'No. Impacted parties can only postpone.'],
+    ['Will postponing re-trigger MOP validation?', 'Not if you postpone within 24 hours after the MOP is created. Postponing beyond 48 hours re-triggers MOP creation and MOP validation.'],
+    ['Why do I see a confirmation pop-up when I prepone?', 'The new date is inside the 4-day margin between the MOP creation date and the execution date. You must confirm before the prepone goes ahead.'],
+    ['Do impacted parties need to approve again?', 'Yes, if they had already approved. Re-approval is triggered based on the new activity date and time.'],
+    ['What about a partially completed CRQ?', 'See the Partial Closure topic in the CMS lifecycle.'],
   ],
   subTasks: [
     {
-      title: 'Reject a CRQ during planning or MOP stages',
+      title: 'Reject a CRQ during Plan & Inventory or Impact Analysis',
       slug: 'reject-instead-of-reschedule',
-      summary: 'Teams working on Plan & Inventory, Impact Analysis, MOP Creation or MOP Validation cannot reschedule. They mark the stage Fail instead.',
-      prerequisites: [SIGNED_IN, 'You work on Plan & Inventory Validation, Impact Analysis, MOP Creation or MOP Validation for the CRQ'],
+      summary: 'The Plan & Inventory Validation and Impact Analysis teams cannot reschedule. They mark the stage Fail instead.',
+      prerequisites: [SIGNED_IN, 'You work on Plan & Inventory Validation or Impact Analysis for the CRQ'],
       expectedOutcome: 'The stage is marked Fail and the requestor team is asked to update the CRQ within the agreed SLA.',
       steps: [
         {
           title: 'Mark the stage Fail',
-          html: '<p>If the CRQ cannot go ahead as planned, reject it by marking your stage <strong>Fail</strong>. Rescheduling is not available to your team at this stage.</p>',
-          callout: { type: 'warning', text: 'Do not try to reschedule from these stages. Only the NOC SE team (or impacted parties during approval) can reschedule.' },
+          html: '<p>If the CRQ cannot go ahead as planned, reject it by marking your stage <strong>Fail</strong>. Rescheduling is not available in these validation stages.</p>',
         },
         {
-          title: 'Inform the requestor team',
-          html: '<p>Tell the requestor team what needs to change. They make the updates and respond back within the <strong>agreed SLA</strong>.</p>',
+          title: 'Notify the requestor team',
+          html: '<p>The requestor team is notified to make the required updates and must respond within the <strong>agreed SLA</strong>.</p>',
         },
       ],
-      related: ['review-plan-inventory-and-submit', 'reschedule-by-noc'],
+      related: ['review-plan-inventory-and-submit', 'review-impact-analysis-data'],
     },
     {
       title: 'Reschedule during impacted party approval',
       slug: 'reschedule-during-approval',
-      summary: 'As an impacted party, postpone a CRQ instead of approving or rejecting it, within your action window.',
-      prerequisites: [SIGNED_IN, 'You are an impacted party for the CRQ and your action window is open', 'The CRQ has not been rescheduled before'],
+      summary: 'As an impacted party, postpone the CRQ within your approval action window. One opportunity, postpone only.',
+      prerequisites: [SIGNED_IN, 'You are an impacted party and your approval action window is open', 'The impacted parties have not used their rescheduling opportunity'],
       expectedOutcome: 'The CRQ is postponed, with the owner and reason recorded.',
       steps: [
         {
           title: 'Choose Reschedule in your action window',
-          html: '<p>While your action window is open you can <strong>Approve</strong>, <strong>Reschedule</strong> or <strong>Reject</strong>. Choose <strong>Reschedule</strong> when the change can go ahead, but later.</p>',
+          html: '<p>While your approval action window is open you can <strong>Approve</strong>, <strong>Reschedule</strong> or <strong>Reject</strong>. Choose <strong>Reschedule</strong> when the change can go ahead, but later.</p>',
           shots: [rs('impacted-parties-protocol', 'Impacted parties protocol: Approve, Reschedule and Reject within the action window')],
-          callout: { type: 'error', text: 'Rescheduling is only possible inside your active approval/rejection window. Once it has closed, you cannot reschedule.' },
+          callout: { type: 'error', text: 'Rescheduling is only possible inside your active approval action window.' },
         },
         {
-          title: 'Pick a later date',
-          html: '<p>Choose a new date from the <strong>availability calendar</strong>, which shows when the execution engineer is free. You can only <strong>postpone</strong>; earlier dates are blocked.</p>',
+          title: 'Pick a later slot',
+          html: '<p>Choose a slot from the <strong>engineer availability calendar</strong>. You can only <strong>postpone</strong>; earlier dates are blocked.</p>',
         },
         {
           title: 'Enter the owner and reason, and save',
-          html: '<p>Enter the <strong>rescheduling owner</strong> and the <strong>reason</strong>; both are mandatory. Save.</p>',
-          callout: { type: 'warning', text: 'This uses the CRQ’s only rescheduling attempt. If other parties had already approved, they must approve again.' },
+          html: '<p>Enter the <strong>rescheduling owner</strong> and <strong>reason</strong>; both are mandatory. Save.</p>',
+          callout: { type: 'warning', text: 'This uses the impacted parties’ one rescheduling opportunity. Parties that had already approved must approve again.' },
         },
       ],
       related: ['reschedule-by-noc', 'approve-or-reject'],
@@ -598,23 +601,24 @@ ${testCaseTable}
     {
       title: 'Reschedule as the NOC SE team',
       slug: 'reschedule-by-noc',
-      summary: 'Postpone or prepone a CRQ before execution, within the MOP creation and 4-day margin rules.',
-      prerequisites: [SIGNED_IN, 'You are in the NOC SE team', 'The CRQ has not been rescheduled before'],
-      expectedOutcome: 'The CRQ has a new execution date, with the owner and reason recorded, and MOP Validation or re-approval is triggered where the rules require it.',
+      summary: 'Postpone or prepone a CRQ during MOP creation, MOP validation and before execution, within the 24-hour, 48-hour and 4-day rules.',
+      prerequisites: [SIGNED_IN, 'You are in the NOC SE team', 'The CRQ has not reached its rescheduling limit'],
+      expectedOutcome: 'The CRQ has a new execution slot, with owner and reason recorded, and any MOP re-creation, re-validation or re-approval triggered.',
       steps: [
         {
-          title: 'If you postpone, check the MOP',
-          html: '<ul><li><strong>MOP not created yet</strong>: postpone directly.</li><li><strong>MOP created, postponing by up to 48 hours</strong>: allowed.</li><li><strong>MOP created, postponing by more than 48 hours</strong>: allowed, and the <strong>MOP Validation</strong> stage is re-triggered.</li></ul>',
+          title: 'Postponing: check the MOP',
+          html: '<ul><li><strong>MOP creation not started</strong>: postpone at any time (no prepone).</li><li><strong>MOP created, within 24 hours</strong>: postpone without re-triggering MOP validation.</li><li><strong>MOP created, beyond 48 hours</strong>: MOP creation and MOP validation are re-triggered.</li></ul>',
+          shots: [rs('noc-postponement', 'NOC postponement logic: no prepone before MOP creation; postpone within 24 hours without re-validation; beyond 48 hours re-triggers MOP creation and validation')],
         },
         {
-          title: 'If you prepone, check the 4-day margin',
-          html: '<p>Prepone only when there are <strong>more than 4 days</strong> between the MOP creation date and the execution date. Inside that margin, a confirmation pop-up says the execution is being scheduled before the defined 4-day timeline; confirm only if you are sure.</p>',
+          title: 'Preponing: check the 4-day margin',
+          html: '<p>Prepone only when there are <strong>more than 4 days</strong> between the MOP creation date and the execution date. Inside that margin, CHM shows an explicit confirmation pop-up; confirm only if you are sure.</p>',
           shots: [rs('noc-preponement', 'Prepone logic: valid only when more than 4 days separate MOP creation and execution; inside the margin a confirmation pop-up appears')],
         },
         {
-          title: 'Pick the date, owner and reason',
-          html: '<p>Choose the new date from the <strong>availability calendar</strong>. Enter the <strong>rescheduling owner</strong> and the <strong>reason</strong>; both are mandatory. Save.</p>',
-          callout: { type: 'warning', text: 'Only one rescheduling attempt is allowed per CRQ. If impacted parties had already approved, re-approval is mandatory.' },
+          title: 'Pick the slot, owner and reason',
+          html: '<p>Choose a slot from the <strong>engineer availability calendar</strong>. Enter the <strong>rescheduling owner</strong> and <strong>reason</strong>; both are mandatory. Save.</p>',
+          callout: { type: 'warning', text: 'If impacted parties had already approved, re-approval is triggered for the new date and time.' },
         },
       ],
       related: ['reschedule-during-approval', 'reschedule-zero-completion'],
@@ -624,42 +628,126 @@ ${testCaseTable}
       slug: 'reschedule-zero-completion',
       summary: 'Execution has started but no task is completed: postpone up to 48 hours, or longer with Domain Head and Function Head approval.',
       prerequisites: [SIGNED_IN, 'Execution has started and no task is completed', 'You are the execution engineer or TL'],
-      expectedOutcome: 'The CRQ is postponed, with approval and MOP re-validation where needed.',
+      expectedOutcome: 'The CRQ is postponed, with approval and MOP re-creation and re-validation where needed.',
       steps: [
         {
-          title: 'Up to 48 hours: postpone',
-          html: '<p>Engineers or TLs can postpone the CRQ by <strong>up to 48 hours</strong>. Enter the owner and reason.</p>',
+          title: 'Within 48 hours: postpone',
+          html: '<p>Engineers or TLs can postpone by <strong>up to 48 hours</strong> with no additional approval. Enter the owner and reason.</p>',
+          shots: [rs('execution-postponement', 'Postponement during execution: up to 48 hours by engineers or team leads; beyond 48 hours needs Domain Head and Function Head approval')],
         },
         {
-          title: 'More than 48 hours: get approval',
-          html: '<p>An extension beyond 48 hours needs approval from the <strong>Domain Head</strong> and the <strong>Function Head</strong>. After approval, the <strong>MOP Validation</strong> stage is re-triggered.</p>',
+          title: 'Beyond 48 hours: get approval',
+          html: '<p>An extension beyond 48 hours needs explicit approval from the <strong>Domain Head</strong> and the <strong>Function Head</strong>. After approval, <strong>MOP creation</strong> and <strong>MOP validation</strong> are re-triggered.</p>',
         },
       ],
-      related: ['reschedule-partial-completion', 'record-step-results'],
+      related: ['partial-closure-reschedule', 'record-step-results'],
     },
+  ],
+};
+
+/** Partial Closure: rescheduling a CRQ whose execution is partly complete. */
+const PARTIAL_TEST_CASES: [string, string, string][] = [
+  ['PC‑01', 'A partially completed CRQ is rescheduled to a slot within 48 hours.', 'Allowed. The scheduled date and time update to the new slot.'],
+  ['PC‑02', 'A partially completed CRQ is rescheduled to a slot more than 48 hours away.', 'Blocked. The new window must be within 48 hours.'],
+  ['PC‑03', 'The CRQ is rescheduled after some tasks were completed.', 'Completed tasks stay completed: they are not lost, reset or marked pending.'],
+  ['PC‑04', 'The rescheduled CRQ is opened in the new activity window.', 'Pending tasks are available for execution in the new window.'],
+  ['PC‑05', 'Task status is updated after rescheduling.', 'Completed and pending task details both stay visible; the status reflects execution progress.'],
+  ['PC‑06', 'The partial closure reschedule is saved without an owner or reason.', 'Blocked. Owner and reason are mandatory.'],
+  ['PC‑07', 'The CRQ has already used both of its reschedules.', 'Blocked. Partial closure rescheduling counts towards the CRQ’s limit of two.'],
+  ['PC‑08', 'Impacted parties had already approved the CRQ.', 'Re-approval is triggered for the new activity date and time.'],
+  ['PC‑09', 'The rescheduling calendar is opened for a partially completed CRQ.', 'Only slots where the execution engineer is available are shown.'],
+];
+
+export const partialClosureModule: SeedModule = {
+  title: 'Partial Closure',
+  slug: 'partial-closure',
+  section: 'configuration',
+  icon: 'list-checks',
+  summary: 'Reschedule a CRQ whose execution is partly complete: choose a new window within 48 hours, keep completed tasks, and finish the pending ones.',
+  hero: rs('partial-completion', 'Partial completion rescheduling: choose a new activity window within 48 hours'),
+  e2e: `
+<p>A CRQ is <strong>partially completed</strong> when execution has started, some tasks are completed and others are still pending. Partial closure rescheduling moves the remaining work to a new activity window without losing what is already done.</p>
+${facts([
+  ['New activity window', 'Must be selected within <strong>48 hours</strong>'],
+  ['Schedule', 'The activity date and time update to the newly selected slot'],
+  ['Completed tasks', 'Stay completed: never lost, reset or marked pending'],
+  ['Pending tasks', 'Stay available for execution in the new window'],
+  ['Task status', 'Updated and kept against the CRQ to show execution progress; completed and pending details stay visible'],
+  ['Limits', 'Counts towards the CRQ’s two reschedules. Owner and reason are mandatory.'],
+  ['Re-approval', 'Triggered where impacted parties had already approved'],
+])}
+<h3>Test cases</h3>
+${testTable(PARTIAL_TEST_CASES)}
+`,
+  flow: [
+    ['Partly completed', 'Some tasks done, some pending'],
+    ['Pick a new window', 'Within 48 hours'],
+    ['Owner and reason', 'Both mandatory'],
+    ['Re-approval', 'If impacted parties had approved'],
+    ['Finish pending tasks', 'In the new window'],
+  ],
+  guidelines: [
+    ['must', 'Select the new activity window within 48 hours.'],
+    ['must', 'Record the rescheduling owner and reason.'],
+    ['must', 'Partial closure rescheduling counts towards the CRQ’s limit of two reschedules.'],
+    ['must', 'Completed tasks must not be lost, reset or marked pending when the CRQ is rescheduled.'],
+    ['should', 'Update the task status as soon as the CRQ is rescheduled, so progress stays accurate.'],
+    ['note', 'Re-approval is triggered where impacted parties had already approved the CRQ.'],
+  ],
+  faqs: [
+    ['What happens to tasks we already completed?', 'They stay completed. Rescheduling does not lose, reset or re-open them.'],
+    ['How far ahead can the new window be?', 'Within 48 hours.'],
+    ['Does partial closure use up a reschedule?', 'Yes. It counts towards the CRQ’s limit of two reschedules.'],
+    ['Do impacted parties need to approve again?', 'Only if they had already approved the CRQ; then re-approval is triggered for the new date and time.'],
+  ],
+  subTasks: [
     {
       title: 'Reschedule a partially completed CRQ',
-      slug: 'reschedule-partial-completion',
-      summary: 'Some tasks are completed: select a new activity window within 48 hours; completed and pending tasks stay visible.',
-      prerequisites: [SIGNED_IN, 'The CRQ is partially completed'],
-      expectedOutcome: 'The CRQ has a new activity window within 48 hours, and its completed and pending tasks are unchanged.',
+      slug: 'partial-closure-reschedule',
+      summary: 'Choose a new activity window within 48 hours and record the owner and reason.',
+      prerequisites: [SIGNED_IN, 'The CRQ is partially completed', 'The CRQ has not reached its rescheduling limit'],
+      expectedOutcome: 'The CRQ has a new activity window within 48 hours, with owner and reason recorded.',
       steps: [
         {
-          title: 'Select a new activity window within 48 hours',
-          html: '<p>Choose a new activity window <strong>within 48 hours</strong> from the availability calendar, and enter the owner and reason.</p>',
-          shots: [rs('partial-completion', 'Partial completion rescheduling: choose a new activity window within 48 hours')],
+          title: 'Check the CRQ is partially completed',
+          html: '<p>Confirm that some tasks are completed and the rest are pending. If no task is completed, follow “Postpone when execution has started (zero completion)” in CRQ Rescheduling instead.</p>',
+        },
+        {
+          title: 'Select a new window within 48 hours',
+          html: '<p>Pick a slot from the <strong>engineer availability calendar</strong> that is <strong>within 48 hours</strong>.</p>',
+          shots: [rs('partial-completion', 'Partial completion rescheduling: new activity window within 48 hours, completed and pending tasks stay visible')],
           callout: { type: 'error', text: 'A window more than 48 hours away is not allowed for a partially completed CRQ.' },
         },
         {
-          title: 'Check the new schedule',
-          html: '<p>The scheduled activity date and time update to the newly selected slot.</p>',
+          title: 'Enter the owner and reason, and save',
+          html: '<p>Enter the <strong>rescheduling owner</strong> and <strong>reason</strong>; both are mandatory. Save. The scheduled date and time update to the new slot.</p>',
+          callout: { type: 'warning', text: 'This counts towards the CRQ’s two reschedules. If impacted parties had already approved, re-approval is triggered.' },
+        },
+      ],
+      related: ['partial-closure-task-status', 'reschedule-zero-completion'],
+    },
+    {
+      title: 'Update task status after partial closure',
+      slug: 'partial-closure-task-status',
+      summary: 'Keep completed tasks as they are and finish the pending tasks in the new window.',
+      prerequisites: [SIGNED_IN, 'The partially completed CRQ has been rescheduled'],
+      expectedOutcome: 'Task status reflects progress: completed tasks kept, pending tasks done in the new window.',
+      steps: [
+        {
+          title: 'Check completed and pending tasks',
+          html: '<p>Open the CRQ. Both <strong>completed</strong> and <strong>pending</strong> task details are shown. Completed tasks must still be marked completed.</p>',
+          callout: { type: 'error', text: 'If a completed task shows as pending or has been reset, stop and report it before continuing.' },
+        },
+        {
+          title: 'Execute the pending tasks in the new window',
+          html: '<p>In the newly scheduled activity window, carry out the pending tasks.</p>',
         },
         {
           title: 'Update the task status',
-          html: '<p>Update the CRQ’s task status. <strong>Completed</strong> and <strong>pending</strong> task details stay visible while you do, so nothing already done is lost.</p>',
+          html: '<p>Update each task’s status as you go, so the CRQ shows the current execution progress.</p>',
         },
       ],
-      related: ['reschedule-zero-completion', 'submit-outcome'],
+      related: ['partial-closure-reschedule', 'record-step-results', 'submit-outcome'],
     },
   ],
 };
@@ -1172,4 +1260,7 @@ ${callout('info', 'The legend at the bottom of Roster View lists every shift cod
 
   /* ───────────────────────── CRQ Rescheduling ───────────────────────── */
   reschedulingModule,
+
+  /* ───────────────────────── Partial Closure ───────────────────────── */
+  partialClosureModule,
 ];

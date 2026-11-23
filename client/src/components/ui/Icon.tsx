@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   FileText,
+  ListChecks,
   Flag,
   RadioTower,
   ShieldCheck,
@@ -39,6 +40,7 @@ export const MODULE_ICONS: Record<string, LucideIcon> = {
   'calendar-clock': CalendarClock,
   'calendar-days': CalendarDays,
   'log-in': LogIn,
+  'list-checks': ListChecks,
   box: Box,
 };
 
