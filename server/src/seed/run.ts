@@ -395,6 +395,15 @@ const MIGRATIONS: { name: string; run: (admin: UserDoc) => Promise<void> }[] = [
       }
     },
   },
+  {
+    // Test cases rewritten as guidelines on CRQ Rescheduling and Partial Closure (walkthroughs kept).
+    name: '2026-11-rescheduling-guidelines',
+    run: async (admin) => {
+      const present = new Set((await Module.find({ slug: { $in: [reschedulingModule.slug, partialClosureModule.slug] } }).select('slug').lean()).map((m) => m.slug));
+      const mods = [reschedulingModule, partialClosureModule].filter((m) => present.has(m.slug));
+      if (mods.length) await seedModules(mods, admin, { updateExisting: true, changeNote: 'Test cases rewritten as guidelines' });
+    },
+  },
 ];
 
 /** Run pending migrations. Safe to call on every start. */
