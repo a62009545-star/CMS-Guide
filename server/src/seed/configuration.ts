@@ -489,6 +489,14 @@ ${facts([
   ['After MOP creation: beyond 48 hours', 'MOP creation and MOP validation are re-triggered.'],
   ['Prepone', 'Only by the NOC, and only when there are more than 4 days between the MOP creation date and the execution date. Inside the 4-day margin CHM shows an explicit confirmation pop-up that you must confirm.'],
 ])}
+<h3>How rescheduling works in CMS today</h3>
+${facts([
+  ['Where', 'CRQ Workflow › select the CRQ › View CRQ › <strong>Reschedule</strong> icon'],
+  ['Available at', 'Impacted Party Approval and Network Execution (the same process at both)'],
+  ['Wizard steps', 'Reschedule Details › Select Date › Move Stage › Engineer Slot › Confirmation'],
+  ['Reschedule count', 'Currently up to 3 per CRQ in CMS'],
+  ['After confirming', 'New date and time, CRQ reassigned to the available engineer, previous slot released, change shown in the roster view, and the CRQ resumes from the selected stage'],
+])}
 <h3>During execution (zero completion)</h3>
 ${facts([
   ['Delay within 48 hours', 'Engineers or TLs can postpone without additional approval.'],
@@ -511,6 +519,9 @@ ${facts([
     ['must', 'Every reschedule needs a rescheduling owner and a reason. CHM will not save it without both, and records them for audit and tracking.'],
     ['must', 'If impacted parties had already approved the CRQ, any reschedule triggers re-approval for the new date and time.'],
     ['note', 'The rescheduling calendar shows only slots where the execution engineer is available. The day-margin criteria are not applied to it.'],
+    ['note', 'In CMS today, the reschedule count shown in Reschedule Details allows up to 3 reschedules per CRQ; at 3 the CRQ cannot be rescheduled again.'],
+    ['must', 'Choose the target stage carefully in Move Stage: the CRQ resumes its workflow from that stage. Stage selection is manual.'],
+    ['note', 'After confirming, the CRQ is reassigned to the engineer available in the new slot, and the previous slot is released.'],
     // Impacted parties
     ['must', 'Impacted parties can reschedule only within their active approval action window. Once the window has closed, they cannot reschedule.'],
     ['must', 'Impacted parties can only postpone. Preponing is blocked for them.'],
@@ -583,26 +594,71 @@ ${facts([
       related: ['reschedule-by-noc', 'approve-or-reject'],
     },
     {
-      title: 'Reschedule as the NOC SE team',
+      title: 'Reschedule a CRQ in CMS (NOC)',
       slug: 'reschedule-by-noc',
-      summary: 'Postpone or prepone a CRQ during MOP creation, MOP validation and before execution, within the 24-hour, 48-hour and 4-day rules.',
-      prerequisites: [SIGNED_IN, 'You are in the NOC SE team', 'The CRQ has not reached its rescheduling limit'],
-      expectedOutcome: 'The CRQ has a new execution slot, with owner and reason recorded, and any MOP re-creation, re-validation or re-approval triggered.',
+      summary: 'Use the Reschedule CRQ wizard in the CRQ Workflow: Reschedule Details, Select Date, Move Stage, Engineer Slot and Confirmation.',
+      prerequisites: [
+        SIGNED_IN,
+        'You are in the NOC SE team',
+        'The CRQ is at a stage where rescheduling is available in CMS: Impacted Party Approval or Network Execution',
+      ],
+      expectedOutcome:
+        'The CRQ has a new execution date and time, is reassigned to the available engineer, resumes from the selected stage, and the change shows in the roster view.',
       steps: [
         {
-          title: 'Postponing: check the MOP',
-          html: '<ul><li><strong>MOP creation not started</strong>: postpone at any time (no prepone).</li><li><strong>MOP created, within 24 hours</strong>: postpone without re-triggering MOP validation.</li><li><strong>MOP created, beyond 48 hours</strong>: MOP creation and MOP validation are re-triggered.</li></ul>',
-          shots: [rs('noc-postponement', 'NOC postponement logic: no prepone before MOP creation; postpone within 24 hours without re-validation; beyond 48 hours re-triggers MOP creation and validation')],
+          title: 'Open the CRQ',
+          html: '<p>Open the <strong>CRQ Workflow</strong> at the stage where you want to reschedule (Impacted Party Approval or Network Execution). Search for the CRQ, select it and click <strong>View CRQ</strong>.</p>',
+          shots: [rs('noc-view-crq', 'CRQ Workflow at Impacted Party Approval with a CRQ selected and the View CRQ button highlighted')],
         },
         {
-          title: 'Preponing: check the 4-day margin',
-          html: '<p>Prepone only when there are <strong>more than 4 days</strong> between the MOP creation date and the execution date. Inside that margin, CHM shows an explicit confirmation pop-up; confirm only if you are sure.</p>',
-          shots: [rs('noc-preponement', 'Prepone logic: valid only when more than 4 days separate MOP creation and execution; inside the margin a confirmation pop-up appears')],
+          title: 'Check the current assignment, then click Reschedule',
+          html: '<p>Check the CRQ’s current execution start and end, and the assigned executor engineer. You can also see the engineer’s current slot in the roster. Then click the <strong>Reschedule</strong> icon next to CRQ Details.</p>',
+          shots: [
+            rs('noc-roster-before', 'Roster week view showing the CRQ in the current engineer’s slot, with plan, task, window and assignment details'),
+            rs('noc-reschedule-icon', 'CRQ details at Impacted Party Approval with the Reschedule button highlighted'),
+          ],
         },
         {
-          title: 'Pick the slot, owner and reason',
-          html: '<p>Choose a slot from the <strong>engineer availability calendar</strong>. Enter the <strong>rescheduling owner</strong> and <strong>reason</strong>; both are mandatory. Save.</p>',
-          callout: { type: 'warning', text: 'If impacted parties had already approved, re-approval is triggered for the new date and time.' },
+          title: 'Reschedule Details: check the count and choose a reason',
+          html: '<p>The <strong>Reschedule CRQ</strong> window opens on <strong>Reschedule Details</strong>, showing the CRQ, its current assignment and the <strong>reschedule count</strong>.</p><ul><li>Check the reschedule count. CMS currently allows up to <strong>3</strong> reschedules per CRQ; at 3 it cannot be rescheduled again.</li><li>Choose the <strong>Reason for reschedule</strong> from the list, for example LAN Issue or NOC Engineer not available.</li></ul><p>Click <strong>Continue</strong>.</p>',
+          shots: [
+            rs('noc-reschedule-details', 'Reschedule Details step with CRQ details, current assignment, reschedule count and the reason field'),
+            rs('noc-reason-list', 'Reason for reschedule list with options such as Activity approval denied, FE not available, Fiber cuts, LAN issue and NOC Engineer not available'),
+            rs('noc-reason-selected', 'Reason LAN Issue selected and the Continue button'),
+          ],
+        },
+        {
+          title: 'Select Date',
+          html: '<p>Pick the revised execution date on the calendar. It is based on the execution engineer’s availability, and you can choose an earlier or later date, subject to the available slots. Click <strong>Continue</strong>.</p>',
+          shots: [rs('noc-select-date', 'Select Date step with the November calendar and 28 Nov selected as the new date')],
+        },
+        {
+          title: 'Move Stage',
+          html: '<p>Under <strong>Target stage</strong>, choose the workflow stage the CRQ should return to: Plan &amp; Inventory, Impact Analysis, MOP Create, MOP Validate or Impacted Party Approval. The CRQ resumes its journey from that stage. Click <strong>Continue</strong>.</p>',
+          shots: [rs('noc-move-stage', 'Move Stage step with target stages listed and MOP Validate selected')],
+          callout: { type: 'warning', text: 'Stage selection is manual. Moving the stage increases the reschedule count and is recorded in the CRQ history.' },
+        },
+        {
+          title: 'Engineer Slot',
+          html: '<p>Choose an execution slot on the revised date. Each slot shows whether an engineer is available. Click <strong>Continue</strong>.</p>',
+          shots: [rs('noc-engineer-slot', 'Engineer Slot step with hourly slots and 01:00 to 02:00 am selected')],
+        },
+        {
+          title: 'Confirmation: review and confirm',
+          html: '<p>Check the <strong>current → new</strong> values for stage, date, time and shift, and the reason. Click <strong>Confirm Reschedule</strong>. CMS shows <strong>Reschedule confirmed</strong> with the new engineer and times. Click <strong>Done</strong>.</p>',
+          shots: [
+            rs('noc-review-confirm', 'Confirmation step comparing current and new stage, date, time and shift, with the reason and the Confirm Reschedule button'),
+            rs('noc-confirmed', 'Reschedule confirmed message with the new engineer, start and end times, and stage'),
+          ],
+          callout: { type: 'warning', text: 'Confirming releases the previous slot. It cannot be undone.' },
+        },
+        {
+          title: 'Check the CRQ after rescheduling',
+          html: '<p>The CRQ now shows the new execution date and time, is assigned to the engineer available in the new slot, and sits at the stage you chose. The previous slot is released, and the new assignment appears in the roster view.</p>',
+          shots: [
+            rs('noc-crq-after', 'CRQ after rescheduling, now at MOP Validate with the new execution window'),
+            rs('noc-roster-after', 'Roster week view showing the CRQ in the new engineer’s slot'),
+          ],
         },
       ],
       related: ['reschedule-during-approval', 'reschedule-zero-completion'],

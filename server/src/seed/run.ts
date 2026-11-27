@@ -404,6 +404,14 @@ const MIGRATIONS: { name: string; run: (admin: UserDoc) => Promise<void> }[] = [
       if (mods.length) await seedModules(mods, admin, { updateExisting: true, changeNote: 'Test cases rewritten as guidelines' });
     },
   },
+  {
+    // NOC rescheduling walkthrough rewritten from the current-CMS guide (Reschedule CRQ wizard).
+    name: '2026-11-noc-reschedule-wizard',
+    run: async (admin) => {
+      if (!(await Module.exists({ slug: reschedulingModule.slug }))) return;
+      await seedModules([reschedulingModule], admin, { replaceExisting: true, changeNote: 'NOC rescheduling steps from the current CMS screens' });
+    },
+  },
 ];
 
 /** Run pending migrations. Safe to call on every start. */
